@@ -80,7 +80,7 @@ enum CASTLING_RIGHTS {
     W_K = 1,
     W_Q = 2,
     B_K = 4,
-    B_Q = 8
+    B_Q = 8,
 };
 
 constexpr int CASTLING_SQUARES[64] = {
@@ -112,11 +112,14 @@ constexpr int encode_move_type(const std::initializer_list<MOVE_TYPE> types) { i
 constexpr MOVE encode_move(const int src, const int dst, const int tp) { return src | (dst << 6) | (tp << 12); }
 constexpr int move_src(const MOVE m) { return m & 0b111111; }
 constexpr int move_dst(const MOVE m) { return (m >> 6) & 0b111111; }
-constexpr int move_type(const MOVE m) { return m >> 12; }
 constexpr bool is_capture(const MOVE m) { return m & (1 << 14); }
 constexpr bool is_promotion(const MOVE m) { return m & (1 << 15); }
+constexpr MOVE_TYPE move_type(const MOVE m) {
+    if (is_promotion(m)) return PROMOTION;
+    return static_cast<MOVE_TYPE>(m >> 12);
+}
 constexpr PIECE_TYPE promote_to(const MOVE m) { assert(is_promotion(m));
-    return static_cast<PIECE_TYPE>((move_type(m)&3) + 1); }
+    return static_cast<PIECE_TYPE>(((m >> 12) & 3) + 1); }
 
 struct Move_List {
     MOVE moves[256]{};
