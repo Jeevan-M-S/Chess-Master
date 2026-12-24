@@ -107,8 +107,11 @@ enum MOVE_TYPE {
     PROMOTION = 8,
 };
 
-constexpr int encode_move_type(const std::initializer_list<MOVE_TYPE> types) { int res = 0;
-    for (const auto t : types) { res |= t; } return res; }
+constexpr int encode_move_type(const std::initializer_list<MOVE_TYPE> types, const PIECE_TYPE promote_to = PIECE_TYPE_NONE) {
+    int res = promote_to == PIECE_TYPE_NONE ? 0 : promote_to - 1;
+    for (const auto t : types) { res |= t; }
+    return res;
+}
 constexpr MOVE encode_move(const int src, const int dst, const int tp) { return src | (dst << 6) | (tp << 12); }
 constexpr int move_src(const MOVE m) { return m & 0b111111; }
 constexpr int move_dst(const MOVE m) { return (m >> 6) & 0b111111; }
