@@ -1,10 +1,11 @@
 #include "Search.h"
 #include "../Move-Generation/MoveGen.h"
 #include "../Core/Attacks.h"
+#include "TT.h"
 #include <algorithm>
 
 
-int negamax(const int max_depth, const int depth, int alpha, const int beta) {
+int negamax(const int8_t max_depth, const int depth, int alpha, const int beta) {
     nodes_explored++;
     if (depth >= MAX_DEPTH) return evaluate();
     if (max_depth <= 0) return quiescent_search(depth, alpha, beta);
@@ -14,27 +15,61 @@ int negamax(const int max_depth, const int depth, int alpha, const int beta) {
             if (history[hist_idx - i].hash == hash) return 0;
         }
     }
+    const int orig_alpha = alpha;
+    int tt_score = 0; MOVE tt_move = MOVE_NONE;
+    if (probe_tt(hash, max_depth, depth, alpha, beta, tt_score, tt_move)
+        and depth > 0) return tt_score;
     int legal_moves = 0;
+    MOVE local_best_move = MOVE_NONE;
     const COLOR user = to_move;
     int best_score = -INF;
     Move_List mv_list;
     generate_moves(mv_list);
-    for (const auto m : mv_list) {
+    int scores[256];
+    for (int i = 0; i < mv_list.size(); i++) scores[i] = move_score(mv_list[i], tt_move, depth);
+    for (int i = 0; i < mv_list.size(); i++) {
+        int best_idx = i, max_move_score = scores[i];
+        for (int j = i + 1; j < mv_list.size(); j++) {
+            if (scores[j] > max_move_score) {
+                max_move_score = scores[j];
+                best_idx = j;
+            }
+        }
+        std::swap(mv_list.moves[i], mv_list.moves[best_idx]);
+        std::swap(scores[i], scores[best_idx]);
+        const auto m = mv_list[i];
         make_move(m);
         if (!in_check(user)) {
             legal_moves++;
-            const auto score = -negamax(max_depth - 1, depth + 1, -beta, -alpha);
+            const auto score = -negamax(static_cast<int8_t>(max_depth - 1), depth + 1, -beta, -alpha);
             best_score = std::max(best_score, score);
             if (score > alpha) {
                 alpha = score;
                 if (!depth) best_move = m;
+                local_best_move = m;
             }
         }
         undo_move(m);
-        if (alpha >= beta) return best_score;
+        if (alpha >= beta) {
+            if (!is_capture(m) and !is_promotion(m)) {
+                if (m != killer_moves[depth][0]) {
+                    killer_moves[depth][1] = killer_moves[depth][0];
+                    killer_moves[depth][0] = m;
+                }
+                history_table[to_move][move_src(m)][move_dst(m)] += max_depth*max_depth;
+            }
+            store_state(hash, max_depth, depth, best_score, TT_LOWER, m);
+            return best_score;
+        }
     }
-    if (legal_moves) return best_score;
-    return in_check(user) ? -CHECK_MATE + depth : 0;
+    if (legal_moves) {
+        const auto flag = best_score <= orig_alpha ? TT_UPPER : TT_EXACT;
+        store_state(hash, max_depth, depth, best_score, flag, local_best_move);
+        return best_score;
+    }
+    const auto final_score = in_check(user) ? -CHECK_MATE + depth : 0;
+    store_state(hash, max_depth, depth, final_score, TT_EXACT, MOVE_NONE);
+    return final_score;
 }
 
 int quiescent_search(const int depth, int alpha, const int beta) {
@@ -47,7 +82,19 @@ int quiescent_search(const int depth, int alpha, const int beta) {
     alpha = std::max(alpha, curr_val);
     Move_List mv_list;
     generate_moves<true>(mv_list);
-    for (const auto m : mv_list) {
+    int scores[256];
+    for (int i = 0; i < mv_list.size(); i++) scores[i] = move_score(mv_list[i], MOVE_NONE, depth);
+    for (int i = 0; i < mv_list.size(); i++) {
+        int best_idx = i, max_move_score = scores[i];
+        for (int j = i + 1; j < mv_list.size(); j++) {
+            if (scores[j] > max_move_score) {
+                max_move_score = scores[j];
+                best_idx = j;
+            }
+        }
+        std::swap(mv_list.moves[i], mv_list.moves[best_idx]);
+        std::swap(scores[i], scores[best_idx]);
+        const auto m = mv_list[i];
         make_move(m);
         if (!in_check(user)) {
             auto score = -quiescent_search(depth + 1, -beta, -alpha);

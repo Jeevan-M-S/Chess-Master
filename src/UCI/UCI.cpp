@@ -1,10 +1,11 @@
 #include "UCI.h"
 
 #include <iostream>
+#include <sstream>
 #include "../Core/Attacks.h"
 #include "../Move-Generation/MoveGen.h"
 #include "../Search/Search.h"
-#include <sstream>
+#include "../Search/TT.h"
 using namespace std;
 
 string move_to_uci(const MOVE m) {
@@ -86,7 +87,7 @@ void uci_loop() {
             cout << "uciok" << endl;
         }
         else if (cmd == "isready") cout << "readyok" << endl;
-        else if (cmd == "ucinewgame") init_board();
+        else if (cmd == "ucinewgame") { init_board(); reset_table(); reset_search(); }
         else if (cmd == "position") handle_position(iss);
         else if (cmd == "go") handle_go(iss);
         else if (cmd == "quit") break;
