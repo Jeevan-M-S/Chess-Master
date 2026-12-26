@@ -17,10 +17,28 @@ int negamax(const int8_t max_depth, const int depth, int alpha, const int beta, 
             if (history[hist_idx - i].hash == hash) return 0;
         }
     }
+    const auto pieces = pieces_pos[make_piece(to_move, KNIGHT)] | pieces_pos[make_piece(to_move, BISHOP)] |
+        pieces_pos[make_piece(to_move, ROOK)] | pieces_pos[make_piece(to_move, QUEEN)];
     const int orig_alpha = alpha;
     int tt_score = 0; MOVE tt_move = MOVE_NONE;
     if (probe_tt(hash, max_depth, depth, alpha, beta, tt_score, tt_move)
         and depth > 0) return tt_score;
+    if (depth > 0 and max_depth >= 3 and beta - alpha == 1 and pieces and !in_check(to_move) and evaluate() >= beta) {
+        const auto en_passant_state = enpassant;
+        const auto prev_hash = hash;
+        to_move = flip_color(to_move);
+        if (enpassant != SQ_NONE) {
+            hash ^= enpassant_keys[col_of(enpassant)];
+            enpassant = SQ_NONE;
+        }
+        hash ^= turn_key;
+        const auto score = -negamax(static_cast<int8_t>(max_depth - 3), depth + 1, -beta, -alpha, time_up);
+        hash = prev_hash;
+        enpassant = en_passant_state;
+        to_move = flip_color(to_move);
+        if (time_up) return 0;
+        if (score >= beta) return beta;
+    }
     int legal_moves = 0;
     MOVE local_best_move = MOVE_NONE;
     const COLOR user = to_move;
@@ -43,7 +61,14 @@ int negamax(const int8_t max_depth, const int depth, int alpha, const int beta, 
         make_move(m);
         if (!in_check(user)) {
             legal_moves++;
-            const auto score = -negamax(static_cast<int8_t>(max_depth - 1), depth + 1, -beta, -alpha, time_up);
+            int score;
+            if (legal_moves == 1)
+                score = -negamax(static_cast<int8_t>(max_depth - 1), depth + 1, -beta, -alpha, time_up);
+            else {
+                score = -negamax(static_cast<int8_t>(max_depth - 1), depth + 1, -1 - alpha, -alpha, time_up);
+                if (!time_up and alpha < score and score < beta)
+                    score = -negamax(static_cast<int8_t>(max_depth - 1), depth + 1, -beta, -alpha, time_up);
+            }
             if (!time_up) {
                 best_score = std::max(best_score, score);
                 if (score > alpha) {
