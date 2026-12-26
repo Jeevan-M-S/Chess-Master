@@ -45,6 +45,7 @@ int negamax(const int8_t max_depth, const int depth, int alpha, const int beta, 
     int best_score = -INF;
     Move_List mv_list;
     generate_moves(mv_list);
+    bool is_in_check = in_check(to_move);
     int scores[256];
     for (int i = 0; i < mv_list.size(); i++) scores[i] = move_score(mv_list[i], tt_move, depth);
     for (int i = 0; i < mv_list.size(); i++) {
@@ -65,7 +66,12 @@ int negamax(const int8_t max_depth, const int depth, int alpha, const int beta, 
             if (legal_moves == 1)
                 score = -negamax(static_cast<int8_t>(max_depth - 1), depth + 1, -beta, -alpha, time_up);
             else {
-                score = -negamax(static_cast<int8_t>(max_depth - 1), depth + 1, -1 - alpha, -alpha, time_up);
+                int R = 0;
+                if (legal_moves >= 4 and max_depth >= 3 and !is_in_check and !is_capture(m) and !is_promotion(m)
+                    and !in_check(to_move)) R = 1 + (legal_moves >= 10 and max_depth >= 5);
+                score = -negamax(static_cast<int8_t>(max_depth - 1 - R), depth + 1, -1 - alpha, -alpha, time_up);
+                if (!time_up and R > 0 and score > alpha)
+                    score = -negamax(static_cast<int8_t>(max_depth - 1), depth + 1, -1 - alpha, -alpha, time_up);
                 if (!time_up and alpha < score and score < beta)
                     score = -negamax(static_cast<int8_t>(max_depth - 1), depth + 1, -beta, -alpha, time_up);
             }
