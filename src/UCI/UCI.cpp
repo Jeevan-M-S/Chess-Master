@@ -1,12 +1,13 @@
-#include "UCI.h"
-
 #include <iostream>
 #include <sstream>
 #include "../Core/Attacks.h"
 #include "../Move-Generation/MoveGen.h"
 #include "../Search/Search.h"
 #include "../Search/TT.h"
+#include "UCI.h"
 using namespace std;
+
+constexpr int overhead = 50;
 
 string move_to_uci(const MOVE m) {
     if (m == MOVE_NONE) return "0000";
@@ -58,22 +59,44 @@ static void handle_position(istringstream &iss) {
 }
 
 static void handle_go(istringstream &iss) {
-    string s;
+    string s; int depth = MAX_DEPTH - 1;
+    long long wtime = -1, btime = -1, winc = 0, binc = 0, movetime = -1;
+    int movestogo = 25;
     while (iss >> s) {
-        if (s == "depth") {
-            int depth = 1; iss >> depth;
-            nodes_explored = 0;
-            best_move = MOVE_NONE;
-            for (int i = 1; i <= depth; ++i) {
-                const auto eval = negamax(i, 0, -INF, INF);
-                int moves = (CHECK_MATE - abs(eval) + 1)/2;
-                if (eval < 0) moves = -moves;
-                string score = abs(eval) >= CHECK_MATE - MAX_DEPTH ? "score mate " + to_string(moves) : "score cp " + to_string(eval);
-                cout << "info depth " << i << ' ' << score << " nodes " << nodes_explored << " pv " << move_to_uci(best_move) << endl;
-            }
-            cout << "bestmove " << move_to_uci(best_move) << endl;
-        }
+        if (s == "depth") iss >> depth;
+        else if (s == "wtime") iss >> wtime;
+        else if (s == "btime") iss >> btime;
+        else if (s == "winc") iss >> winc;
+        else if (s == "binc") iss >> binc;
+        else if (s == "movetime") iss >> movetime;
+        else if (s == "movestogo") iss >> movestogo;
     }
+    best_move = MOVE_NONE;
+    nodes_explored = 0;
+    MOVE accurate_best = MOVE_NONE;
+    const auto user_time = to_move == WHITE ? wtime : btime;
+    if (movetime >= 0) {
+        deadline = max(1ll, movetime - overhead);
+        start_time = std::chrono::steady_clock::now();
+    }
+    else if (user_time >= 0) {
+        deadline = user_time/max(1, movestogo) + (to_move == WHITE ? winc : binc)/2 - overhead;
+        deadline = min(deadline, user_time - overhead);
+        deadline = max(1ll, deadline);
+        start_time = std::chrono::steady_clock::now();
+    }
+    else deadline = time_inf;
+    for (int i = 1; i <= depth; ++i) {
+        bool time_up = false;
+        const auto eval = negamax(static_cast<int8_t>(i), 0, -INF, INF, time_up);
+        if (i > 1 and time_up) break;
+        accurate_best = best_move;
+        int moves = (CHECK_MATE - abs(eval) + 1)/2;
+        if (eval < 0) moves = -moves;
+        string score = abs(eval) >= CHECK_MATE - MAX_DEPTH ? "score mate " + to_string(moves) : "score cp " + to_string(eval);
+        cout << "info depth " << i << ' ' << score << " nodes " << nodes_explored << " pv " << move_to_uci(best_move) << endl;
+    }
+    cout << "bestmove " << move_to_uci(accurate_best) << endl;
 }
 
 void uci_loop() {

@@ -5,10 +5,12 @@
 #include <algorithm>
 
 
-int negamax(const int8_t max_depth, const int depth, int alpha, const int beta) {
+int negamax(const int8_t max_depth, const int depth, int alpha, const int beta, bool& time_up) {
+    if ((nodes_explored & 4095) == 0 and !is_time_left()) time_up = true;
+    if (depth and time_up) return 0;
     nodes_explored++;
     if (depth >= MAX_DEPTH) return evaluate();
-    if (max_depth <= 0) return quiescent_search(depth, alpha, beta);
+    if (max_depth <= 0) return quiescent_search(depth, alpha, beta, time_up);
     if (depth > 0) {
         if (half_move_clock >= 100) return 0;
         for (int i = 2; i <= std::min(hist_idx, half_move_clock); i += 2) {
@@ -41,15 +43,18 @@ int negamax(const int8_t max_depth, const int depth, int alpha, const int beta) 
         make_move(m);
         if (!in_check(user)) {
             legal_moves++;
-            const auto score = -negamax(static_cast<int8_t>(max_depth - 1), depth + 1, -beta, -alpha);
-            best_score = std::max(best_score, score);
-            if (score > alpha) {
-                alpha = score;
-                if (!depth) best_move = m;
-                local_best_move = m;
+            const auto score = -negamax(static_cast<int8_t>(max_depth - 1), depth + 1, -beta, -alpha, time_up);
+            if (!time_up) {
+                best_score = std::max(best_score, score);
+                if (score > alpha) {
+                    alpha = score;
+                    if (!depth) best_move = m;
+                    local_best_move = m;
+                }
             }
         }
         undo_move(m);
+        if (time_up) return 0;
         if (alpha >= beta) {
             if (!is_capture(m) and !is_promotion(m)) {
                 if (m != killer_moves[depth][0]) {
@@ -72,7 +77,9 @@ int negamax(const int8_t max_depth, const int depth, int alpha, const int beta) 
     return final_score;
 }
 
-int quiescent_search(const int depth, int alpha, const int beta) {
+int quiescent_search(const int depth, int alpha, const int beta, bool& time_up) {
+    if ((nodes_explored & 4095) == 0 and !is_time_left()) time_up = true;
+    if (depth and time_up) return 0;
     nodes_explored++;
     if (depth >= MAX_DEPTH) return evaluate();
     const COLOR user = to_move;
@@ -97,11 +104,14 @@ int quiescent_search(const int depth, int alpha, const int beta) {
         const auto m = mv_list[i];
         make_move(m);
         if (!in_check(user)) {
-            auto score = -quiescent_search(depth + 1, -beta, -alpha);
-            best_score = std::max(best_score, score);
-            alpha = std::max(alpha, score);
+            auto score = -quiescent_search(depth + 1, -beta, -alpha, time_up);
+            if (!time_up) {
+                best_score = std::max(best_score, score);
+                alpha = std::max(alpha, score);
+            }
         }
         undo_move(m);
+        if (time_up) return 0;
         if (alpha >= beta) return best_score;
     }
     return best_score;
